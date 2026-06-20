@@ -10,13 +10,17 @@ Ejemplos (Windows PowerShell o CMD):
   # Modelo de Machine Learning (XGBoost/sklearn; requiere instalar extras)
   python run_train.py --model ml
 
-  # Ambos
-  python run_train.py --model both
+  # Modelos de córners y tarjetas (Python puro)
+  python run_train.py --model props
+
+  # Todos los modelos
+  python run_train.py --model all
 
 Artefactos generados en data/models/:
-  - poisson.json   (fuerzas de cada equipo)
-  - elo_ranking.csv (ranking Elo actual)
+  - poisson.json     (fuerzas de cada equipo para goles)
+  - elo_ranking.csv  (ranking Elo actual)
   - ml_predictor.pkl (clasificadores entrenados)
+  - props_model.json (modelos de córners y tarjetas)
 """
 from __future__ import annotations
 
@@ -80,15 +84,48 @@ def _train_ml(finished) -> None:
     print(f"  Artefacto             : {path}")
 
 
+def _train_props(finished) -> None:
+    """Entrena los modelos dedicados de córners y tarjetas."""
+    from src.models.count_model import CornersCardsModel
+
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        model = CornersCardsModel().fit(finished)
+    except ValueError as exc:
+        print(f"\n=== Córners / Tarjetas ===\n  No se pudo entrenar: {exc}")
+        return
+
+    path = MODELS_DIR / "props_model.json"
+    with path.open("w", encoding="utf-8") as fh:
+        json.dump(model.to_dict(), fh, ensure_ascii=False, indent=2)
+    logger.info("Modelo de córners/tarjetas guardado en %s", path)
+
+    print(f"\n=== Córners / Tarjetas ===")
+    if model.corners.fitted:
+        print(f"  Córners  : {len(model.corners.teams)} equipos | "
+              f"media local={model.corners.league_home_avg:.2f}, "
+              f"visit.={model.corners.league_away_avg:.2f}")
+    else:
+        print("  Córners  : sin datos suficientes.")
+    if model.cards.fitted:
+        print(f"  Tarjetas : {len(model.cards.teams)} equipos | "
+              f"media local={model.cards.league_home_avg:.2f}, "
+              f"visit.={model.cards.league_away_avg:.2f}")
+    else:
+        print("  Tarjetas : sin datos suficientes.")
+    print(f"  Artefacto: {path}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="run_train.py", description="Entrena los modelos predictivos."
     )
     parser.add_argument(
         "--model",
-        choices=["poisson", "ml", "both"],
+        choices=["poisson", "ml", "props", "both", "all"],
         default="poisson",
-        help="Modelo a entrenar (por defecto: poisson, sin dependencias de ML).",
+        help="Modelo a entrenar. 'props' = córners/tarjetas. "
+             "'all' = todos. (por defecto: poisson, sin dependencias de ML).",
     )
     parser.add_argument(
         "--source",
@@ -113,10 +150,12 @@ def main(argv: list[str] | None = None) -> int:
         print("No hay partidos finalizados. Nada que entrenar.")
         return 1
 
-    if args.model in ("poisson", "both"):
+    if args.model in ("poisson", "both", "all"):
         _train_poisson(finished)
-    if args.model in ("ml", "both"):
+    if args.model in ("ml", "both", "all"):
         _train_ml(finished)
+    if args.model in ("props", "all"):
+        _train_props(finished)
     return 0
 
 

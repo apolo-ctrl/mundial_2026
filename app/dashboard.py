@@ -30,6 +30,7 @@ if str(_ROOT) not in sys.path:
 from src.config import settings  # noqa: E402
 from src.data_access import load_matches, split_finished_upcoming  # noqa: E402
 from src.models.poisson_model import PoissonModel  # noqa: E402
+from src.models.count_model import CornersCardsModel  # noqa: E402
 
 MODELS_DIR = settings.data_dir / "models"
 
@@ -43,6 +44,15 @@ def _load_poisson() -> PoissonModel | None:
         return None
     with path.open("r", encoding="utf-8") as fh:
         return PoissonModel.from_dict(json.load(fh))
+
+
+@st.cache_data(show_spinner=False)
+def _load_props() -> CornersCardsModel | None:
+    path = MODELS_DIR / "props_model.json"
+    if not path.exists():
+        return None
+    with path.open("r", encoding="utf-8") as fh:
+        return CornersCardsModel.from_dict(json.load(fh))
 
 
 @st.cache_data(show_spinner=False)
@@ -82,8 +92,9 @@ if model is None:
 
 teams = sorted(model.teams.keys())
 
-tab_pred, tab_h2h, tab_elo, tab_eval = st.tabs(
-    ["📅 Partidos futuros", "🆚 Enfrentamiento", "🏆 Ranking Elo", "🎯 Backtest"]
+tab_pred, tab_h2h, tab_props, tab_elo, tab_eval = st.tabs(
+    ["📅 Partidos futuros", "🆚 Enfrentamiento", "🚩 Córners y tarjetas",
+     "🏆 Ranking Elo", "🎯 Backtest"]
 )
 
 # --- Predicciones de partidos futuros ---
@@ -143,6 +154,63 @@ with tab_h2h:
                 index=[f"Gana {home}", "Empate", f"Gana {away}"],
             )
         )
+
+# --- Córners y tarjetas ---
+with tab_props:
+    st.subheader("Predicción de córners y tarjetas")
+    props = _load_props()
+    if props is None:
+        st.info(
+            "No hay modelo de córners/tarjetas. Entrénalo con:\n\n"
+            "`python run_train.py --model props`\n\n"
+            "Requiere haber extraído estadísticas detalladas (córners y "
+            "tarjetas) de los partidos."
+        )
+    else:
+        prop_teams = sorted(
+            set(props.corners.teams) | set(props.cards.teams)
+        ) or teams
+        colp1, colp2 = st.columns(2)
+        ph = colp1.selectbox("Local", prop_teams, index=0, key="props_home")
+        pa = colp2.selectbox(
+            "Visitante", prop_teams, index=min(1, len(prop_teams) - 1),
+            key="props_away",
+        )
+        if ph == pa:
+            st.error("Elige dos equipos distintos.")
+        else:
+            pred = props.predict(ph, pa)
+            corners = pred.get("corners")
+            cards = pred.get("cards")
+
+            if corners:
+                st.markdown("#### 🚩 Córners")
+                cc1, cc2, cc3 = st.columns(3)
+                cc1.metric("Total esperado", f"{corners['expected_total']:.1f}")
+                cc2.metric(f"{ph}", f"{corners['expected_home']:.1f}")
+                cc3.metric(f"{pa}", f"{corners['expected_away']:.1f}")
+                over_rows = [
+                    {"Línea": k.replace("over_", "Over "),
+                     "Probabilidad": f"{v:.1%}"}
+                    for k, v in corners["lines"].items() if k.startswith("over_")
+                ]
+                st.table(pd.DataFrame(over_rows))
+
+            if cards:
+                st.markdown("#### 🟨 Tarjetas")
+                dc1, dc2, dc3 = st.columns(3)
+                dc1.metric("Total esperado", f"{cards['expected_total']:.1f}")
+                dc2.metric(f"{ph}", f"{cards['expected_home']:.1f}")
+                dc3.metric(f"{pa}", f"{cards['expected_away']:.1f}")
+                over_rows = [
+                    {"Línea": k.replace("over_", "Over "),
+                     "Probabilidad": f"{v:.1%}"}
+                    for k, v in cards["lines"].items() if k.startswith("over_")
+                ]
+                st.table(pd.DataFrame(over_rows))
+
+            if not corners and not cards:
+                st.warning("El modelo no tiene datos de córners ni tarjetas.")
 
 # --- Ranking Elo ---
 with tab_elo:

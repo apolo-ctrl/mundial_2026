@@ -183,3 +183,101 @@ def walk_forward_backtest(
         result.n_predictions, result.accuracy_1x2, result.baseline_accuracy_1x2,
     )
     return result
+
+
+@dataclass
+class CountBacktestResult:
+    """Resultado del backtest de un mercado de conteo (córners/tarjetas)."""
+
+    market: str = "count"
+    line: float = 0.0
+    n_predictions: int = 0
+    correct_over: int = 0
+    brier_sum: float = 0.0
+    mae_sum: float = 0.0  # error absoluto del total esperado vs real
+
+    @property
+    def accuracy(self) -> float:
+        return self.correct_over / self.n_predictions if self.n_predictions else 0.0
+
+    @property
+    def brier(self) -> float:
+        return self.brier_sum / self.n_predictions if self.n_predictions else 0.0
+
+    @property
+    def mae(self) -> float:
+        return self.mae_sum / self.n_predictions if self.n_predictions else 0.0
+
+    def summary(self) -> dict:
+        return {
+            "market": self.market,
+            "line": self.line,
+            "predicciones": self.n_predictions,
+            "acc_over": round(self.accuracy, 4),
+            "brier": round(self.brier, 4),
+            "mae_total": round(self.mae, 3),
+        }
+
+
+def walk_forward_count_backtest(
+    finished: list,
+    *,
+    market: str = "corners",
+    line: float = 9.5,
+    min_train: int = 20,
+) -> CountBacktestResult:
+    """Validación temporal de córners o tarjetas sobre una línea Over/Under.
+
+    Para cada partido entrena con los anteriores y evalúa la predicción de
+    ``total > line`` frente al resultado real, además del error absoluto del
+    total esperado. ``market`` debe ser "corners" o "cards".
+    """
+    from src.models.count_model import (
+        CountMarketModel,
+        _cards_getter,
+        _corners_getter,
+        prob_over_line,
+    )
+
+    getter = _corners_getter if market == "corners" else _cards_getter
+    actual_total = (
+        (lambda m: m.total_corners)
+        if market == "corners"
+        else (lambda m: m.total_cards)
+    )
+
+    rows = [m for m in finished if getter(m) is not None]
+    result = CountBacktestResult(market=market, line=line)
+
+    if len(rows) <= min_train:
+        logger.warning(
+            "Datos insuficientes para backtest de %s: %d partidos.",
+            market, len(rows),
+        )
+        return result
+
+    for i in range(min_train, len(rows)):
+        train, match = rows[:i], rows[i]
+        try:
+            model = CountMarketModel(name=market).fit(train, getter)
+        except ValueError:
+            continue
+
+        lam_home, lam_away = model.expected_values(match.home_team, match.away_team)
+        lam_total = lam_home + lam_away
+        p_over = prob_over_line(lam_total, line, model.max_count)
+
+        total = actual_total(match)
+        actual_over = total > line
+
+        if (p_over >= 0.5) == actual_over:
+            result.correct_over += 1
+        result.brier_sum += (p_over - (1.0 if actual_over else 0.0)) ** 2
+        result.mae_sum += abs(lam_total - total)
+        result.n_predictions += 1
+
+    logger.info(
+        "Backtest %s (línea %.1f): %d preds, acc=%.3f, MAE=%.2f.",
+        market, line, result.n_predictions, result.accuracy, result.mae,
+    )
+    return result

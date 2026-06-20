@@ -146,7 +146,8 @@ worldcup2026-bot/
 │   │   ├── elo.py            # rating Elo (Python puro)
 │   │   └── build_features.py # features con pandas para el modelo ML
 │   ├── models/
-│   │   ├── poisson_model.py  # modelo Poisson (Python puro)
+│   │   ├── poisson_model.py  # modelo Poisson de goles (Python puro)
+│   │   ├── count_model.py    # modelos de córners y tarjetas (Python puro)
 │   │   └── ml_model.py       # clasificadores XGBoost/sklearn
 │   ├── evaluation/
 │   │   └── backtest.py       # validación temporal (Python puro)
@@ -180,11 +181,15 @@ python run_train.py --model poisson
 # Modelo de Machine Learning
 python run_train.py --model ml
 
-# Ambos
-python run_train.py --model both
+# Modelos de córners y tarjetas (Python puro)
+python run_train.py --model props
+
+# Todos los modelos a la vez
+python run_train.py --model all
 ```
 
-Genera en `data/models/`: `poisson.json`, `elo_ranking.csv` y/o `ml_predictor.pkl`.
+Genera en `data/models/`: `poisson.json`, `elo_ranking.csv`,
+`ml_predictor.pkl` y/o `props_model.json`.
 
 ### Predecir
 
@@ -197,11 +202,34 @@ python run_predict.py --model poisson --home "Argentina" --away "Brazil"
 
 # Con el modelo de Machine Learning
 python run_predict.py --model ml
+
+# Córners y tarjetas
+python run_predict.py --market props --home "Argentina" --away "Brazil"
 ```
 
 Para cada partido obtienes probabilidades de **1X2**, **Over/Under 2.5** y
 **BTTS** (más los goles esperados en el caso de Poisson), por consola y en
 `data/processed/predictions_<modelo>.csv`.
+
+### Córners y tarjetas (mercados dedicados)
+
+El modelo `props` estima, por separado para córners y tarjetas, la tendencia
+de cada equipo a **generar** el evento y a **provocarlo** en el rival, y
+modela el total del partido con Poisson. Devuelve:
+
+- **Córners/tarjetas esperados** del partido (total y por equipo).
+- Probabilidades **Over/Under** para varias líneas (córners 8.5/9.5/10.5/11.5,
+  tarjetas 3.5/4.5/5.5).
+
+```powershell
+python run_train.py --model props          # entrena con datos históricos
+python run_predict.py --market props        # predice los partidos futuros
+```
+
+> Requiere haber **extraído estadísticas detalladas** (córners y tarjetas).
+> SofaScore las trae en las estadísticas de cada evento finalizado; en
+> FootyStats dependen de tu plan. Si un partido no tiene esos datos, se
+> ignora automáticamente al entrenar.
 
 > **Importante sobre el Mundial 2026:** como el torneo aún no se ha jugado,
 > al principio no habrá partidos finalizados con los que entrenar. Para
@@ -223,11 +251,13 @@ la predicción con el resultado real. Así sabes cuánto puedes fiarte del bot.
 ```powershell
 python run_backtest.py
 python run_backtest.py --min-train 30 --source sofascore
+python run_backtest.py --props        # incluye córners y tarjetas
 ```
 
 Reporta **accuracy** de 1X2/Over-Under/BTTS, **log loss** y **Brier score**
 (menores = mejor), y la **mejora frente a la línea base** (predecir siempre
-victoria local). Guarda el detalle por partido en
+victoria local). Con `--props` añade accuracy, Brier y **MAE** (error medio del
+total) para córners y tarjetas. Guarda el detalle por partido en
 `data/processed/backtest_details.csv`.
 
 ### Dashboard interactivo (Streamlit)
@@ -284,6 +314,6 @@ Así el bot se actualiza solo (p. ej. cada día) con nuevos resultados.
 2. ~~**Modelado ML**: Regresión de Poisson para goles, XGBoost para 1X2/BTTS.~~ ✅ Fase 2
 3. ~~**Interfaz**: dashboard en Streamlit y automatización programada.~~ ✅ Fase 3
 4. ~~**Backtesting / calibración**: evaluar la precisión histórica.~~ ✅ Fase 3
-5. **Mejoras futuras**: cuotas de casas de apuestas para detectar *value bets*,
-   modelo Dixon-Coles (corrige marcadores bajos), y predicción de córners/tarjetas
-   con modelos dedicados.
+5. ~~**Predicción dedicada de córners y tarjetas**~~ ✅ (modelos Poisson de conteo)
+6. **Mejoras futuras**: cuotas de casas de apuestas para detectar *value bets*
+   y modelo Dixon-Coles (corrige la frecuencia de marcadores bajos).

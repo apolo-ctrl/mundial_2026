@@ -54,6 +54,8 @@ class MatchRecord:
     away_corners: Optional[int] = None
     home_yellow: Optional[int] = None
     away_yellow: Optional[int] = None
+    home_red: Optional[int] = None
+    away_red: Optional[int] = None
 
     @property
     def is_finished(self) -> bool:
@@ -65,6 +67,40 @@ class MatchRecord:
         if not self.is_finished:
             return None
         return (self.home_goals or 0) + (self.away_goals or 0)
+
+    # --- helpers para los mercados de córners y tarjetas ---
+    @property
+    def has_corners(self) -> bool:
+        return self.home_corners is not None and self.away_corners is not None
+
+    @property
+    def total_corners(self) -> Optional[int]:
+        if not self.has_corners:
+            return None
+        return (self.home_corners or 0) + (self.away_corners or 0)
+
+    @property
+    def home_cards(self) -> Optional[int]:
+        """Tarjetas del equipo local (amarillas + rojas)."""
+        if self.home_yellow is None and self.home_red is None:
+            return None
+        return (self.home_yellow or 0) + (self.home_red or 0)
+
+    @property
+    def away_cards(self) -> Optional[int]:
+        if self.away_yellow is None and self.away_red is None:
+            return None
+        return (self.away_yellow or 0) + (self.away_red or 0)
+
+    @property
+    def has_cards(self) -> bool:
+        return self.home_cards is not None and self.away_cards is not None
+
+    @property
+    def total_cards(self) -> Optional[int]:
+        if not self.has_cards:
+            return None
+        return (self.home_cards or 0) + (self.away_cards or 0)
 
 
 def default_db_path() -> Path:
@@ -90,6 +126,8 @@ def _row_to_record(row: sqlite3.Row) -> MatchRecord:
         away_corners=_to_int(col("stat_away_corners")),
         home_yellow=_to_int(col("stat_home_yellow_cards")),
         away_yellow=_to_int(col("stat_away_yellow_cards")),
+        home_red=_to_int(col("stat_home_red_cards")),
+        away_red=_to_int(col("stat_away_red_cards")),
     )
 
 

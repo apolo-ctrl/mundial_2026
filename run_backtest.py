@@ -20,10 +20,31 @@ import sys
 
 from src.config import settings
 from src.data_access import load_matches, split_finished_upcoming
-from src.evaluation.backtest import walk_forward_backtest
+from src.evaluation.backtest import (
+    walk_forward_backtest,
+    walk_forward_count_backtest,
+)
 from src.utils.logging_setup import get_logger
 
 logger = get_logger("run_backtest")
+
+
+def _backtest_props(finished, min_train: int) -> None:
+    """Backtest de córners y tarjetas sobre sus líneas principales."""
+    print("\n=== Backtest córners / tarjetas ===")
+    for market, line in (("corners", 9.5), ("cards", 4.5)):
+        res = walk_forward_count_backtest(
+            finished, market=market, line=line, min_train=min_train
+        )
+        if res.n_predictions == 0:
+            label = "córners" if market == "corners" else "tarjetas"
+            print(f"  {label}: sin datos suficientes (¿extrajiste estadísticas?).")
+            continue
+        s = res.summary()
+        label = "Córners " if market == "corners" else "Tarjetas"
+        print(f"  {label} (línea {line}): {s['predicciones']} preds | "
+              f"acc Over/Under={s['acc_over']:.1%} | "
+              f"Brier={s['brier']:.4f} | MAE total={s['mae_total']}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Partidos mínimos para entrenar antes de evaluar (def. 20).",
     )
     parser.add_argument("--source", default=None, help="Filtrar por fuente.")
+    parser.add_argument(
+        "--props", action="store_true",
+        help="Incluir también el backtest de córners y tarjetas.",
+    )
     args = parser.parse_args(argv)
 
     records = load_matches(source=args.source)
@@ -71,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
             writer.writeheader()
             writer.writerows(result.details)
         print(f"\n  Detalle por partido    : {path}")
+
+    if args.props:
+        _backtest_props(finished, args.min_train)
     return 0
 
 
