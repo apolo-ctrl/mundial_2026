@@ -1,0 +1,25 @@
+# Secretos
+.env
+
+# Datos descargados
+data/raw/
+data/processed/
+*.sqlite
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

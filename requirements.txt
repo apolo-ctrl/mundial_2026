@@ -1,0 +1,17 @@
+# --- HTTP / extracción ---
+requests==2.32.3
+tenacity==9.0.0          # reintentos robustos con backoff exponencial
+python-dotenv==1.0.1     # carga de variables desde .env
+
+# --- datos ---
+pandas==2.2.3            # normalización y exportación CSV
+
+# --- Machine Learning (Fase 2) ---
+# El modelo Poisson funciona SIN estas librerías (Python puro).
+# Estas son necesarias solo para el camino de clasificadores (XGBoost/sklearn).
+scikit-learn==1.5.2     # imputación, GradientBoosting (fallback) y métricas
+xgboost==2.1.1          # clasificador principal (1X2 / Over-Under / BTTS)
+
+# --- Dashboard / interfaz (Fase 3) ---
+# El backtesting y el pipeline funcionan SIN streamlit; solo el dashboard lo usa.
+streamlit==1.39.0       # dashboard web interactivo
